@@ -48,7 +48,7 @@ add_library(minhook STATIC
 target_include_directories(minhook PUBLIC third_party/minhook/include)
 
 function(srweave_dll name src def)
-    add_library(${name} SHARED src/${src} src/common.cpp src/${def})
+    add_library(${name} SHARED src/${src} src/common.cpp src/upscale.cpp src/${def})
     target_include_directories(${name} PRIVATE
         "${SR_SDK}/include"
         "${SR_SDK}/third_party/OpenCV/include"

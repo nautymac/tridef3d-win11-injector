@@ -11,8 +11,8 @@ Requirements: a lenticular 3D panel with the SR/SpatialLabs runtime installed an
 
 | File | Target | Hook points |
 |---|---|---|
-| `SRWeaveDX9.dll` (x86/x64) | DirectX 9 | `IDirect3DDevice9::Present` / `Reset`, `IDirect3DSwapChain9::Present` |
-| `SRWeaveDX11.dll` (x86/x64) | DirectX 11 | `IDXGISwapChain::Present` / `Present1` / `ResizeBuffers` |
+| `SRWeaveDX9.dll` (x86/x64) | DirectX 9 | `IDirect3DDevice9::Present` / `Reset`, `IDirect3DSwapChain9::Present`; with `upscale` also `IDirect3D9::CreateDevice` |
+| `SRWeaveDX11.dll` (x86/x64) | DirectX 11 | `IDXGISwapChain::Present` / `Present1` / `ResizeBuffers`; with `upscale` also `GetBuffer` / `GetDesc` / `GetDesc1` / `GetFullscreenDesc` / `SetFullscreenState` / `GetFullscreenState` / `ResizeTarget` and `IDXGIFactory::CreateSwapChain` / `IDXGIFactory2::CreateSwapChainForHwnd` |
 
 Build output goes to `bin\x64\` and `bin\x86\`. Use the x86 DLL for a 32-bit game and the x64 DLL for a 64-bit game.
 
@@ -38,10 +38,10 @@ When the game loads it, it passes calls on to the original in System32 and insta
 | `lens` | 1 | Turn the lenticular lens on while weaving |
 | `latency_frames` | 1 | `setLatencyInFrames` |
 | `hook_delay_ms` | 0 | Delays the moment the hooks are installed in injection mode |
-| `upscale` | 1 | DX9 only. A game running below the panel's resolution is weaved at the panel's resolution: the device is made windowed underneath the game (which still sees fullscreen at its own resolution), the window is made borderless over the monitor, and each frame is weaved into an additional swap chain of the monitor's size. Without it a 1440p game on a 4K panel is weaved at 1440p and stretched by the display, which breaks the lens pattern. Does nothing when the game already runs at the panel's resolution. The process is made DPI-aware at load for this; if Windows still DPI-virtualizes the game window, the frame is left alone and the log says so. `0` = off. |
-| `upscale_mouse` | auto | With `upscale`: what is scaled back to the game's resolution. `auto` = nothing under TriDef 3D (the game clips the cursor to its own resolution and the pointer is drawn into the picture, so the cursor is in the game's coordinates already; scaling it again breaks clicks), window messages + cursor API otherwise. `0` nothing, `1` messages, `2` cursor API, `3` both. The non-TriDef path is untested. |
+| `upscale` | 1 | A game running fullscreen below the panel's resolution is weaved at the panel's resolution. Without it a 1440p game on a 4K panel is weaved at 1440p and stretched by the display, which breaks the lens pattern. Does nothing when the game already runs at the panel's resolution. **DX9:** the device is made windowed underneath the game (which still sees fullscreen at its own resolution), the window is made borderless over the monitor, and each frame is weaved into an additional swap chain of the monitor's size. **DX11:** the game's own swap chain is made windowed with buffers of the monitor's size, the game renders into a back buffer of its own size that it gets from `GetBuffer`, and that is weaved into the real buffer at `Present` (see [DX11 upscale](#dx11-upscale)) — built, not yet tried on a game that runs fullscreen below the panel's resolution. The process is made DPI-aware at load for this; if Windows still DPI-virtualizes the game window, the frame is left alone and the log says so. `0` = off. |
+| `upscale_mouse` | auto | With `upscale`: what is scaled back to the game's resolution. `auto` = nothing under TriDef 3D (the game clips the cursor to its own resolution and the pointer is drawn into the picture, so the cursor is in the game's coordinates already; scaling it again breaks clicks — measured with DX9, assumed for DX11), window messages + cursor API otherwise. `0` nothing, `1` messages, `2` cursor API, `3` both. The non-TriDef path is untested. |
 | `upscale_dpi` | 1 | With `upscale`: make the process DPI-aware at load if it is not (most old games are not). Windows otherwise stretches the game window's picture by the display scale and the weave misses the panel's pixels. `0` = leave it; a DPI-virtualized game is then not upscaled. |
-| `upscale_vsync` | 1 | With `upscale`: `1` present on the vertical blank, `0` at once, `-1` whatever the game's swap chain has. The windowed device underneath otherwise runs unthrottled (hundreds of fps). |
+| `upscale_vsync` | 1 | With `upscale`: `1` present on the vertical blank, `0` at once, `-1` whatever the game's swap chain has. The windowed device underneath otherwise runs unthrottled (hundreds of fps). DX11: a `Present` with sync interval 0 gets 1 (and loses `ALLOW_TEARING`). |
 | `diag_input` | 0 | With `upscale`: log how the game reads the mouse and its window size, and the frame brightness while the left button is held. |
 
 How the DX9 upscale was built, the mouse / flicker / DPI problems on the way and the test results:
@@ -67,6 +67,32 @@ The temporary objects are not released — releasing the TriDef wrapper destabil
 Weaving steps (DX9): back buffer → `StretchRect` → SBS texture, `setInputViewTexture(tex, width/2, height, format)`,
 capture a state block → RT = back buffer, no depth, Z off → `BeginScene`/`weave()`/`EndScene` → restore state → original `Present`.
 `invalidateDeviceObjects`/`restoreDeviceObjects` before and after `Reset`.
+
+**Finding the DXGI functions (DX11).** In order: (1) offsets into `dxgi.dll` cached in `%TEMP%\SRWeaveDX11-dxgi-<arch>.txt`, keyed by
+`dxgi.dll`'s time stamp and size, so after the first game nothing has to be created; (2) a temporary device + swap chain whose TriDef wrapper
+holds the real swap chain in a member (as above; the result is written to the cache); (3) as a last resort `rundll32 SRWeaveDX11.dll,ProbeDxgi`,
+which makes a swap chain in a process of its own and writes where its methods sit inside `dxgi.dll` (TriDef can follow the game into that
+child process too, in which case it finds nothing). Steam's overlay patches `Present`/`Present1`/`ResizeBuffers`/`SetFullscreenState`/
+`CreateSwapChain`/`CreateSwapChainForHwnd` before we get there; MinHook chains on top of it, and the log says where such a function already jumped.
+
+## DX11 upscale
+
+DXGI has no additional swap chains like DX9, and a flip-model window takes only one swap chain, so the game's own swap chain is changed
+underneath it (hooks on the real `dxgi.dll` functions, below TriDef's wrapper):
+
+- `CreateSwapChain` / `CreateSwapChainForHwnd` asking for exclusive fullscreen below the monitor's resolution, or `SetFullscreenState(TRUE)`
+  on such a swap chain, give a **windowed swap chain with buffers of the monitor's size** (real pixels); the window is made borderless over the
+  monitor as in DX9.
+- The game and TriDef get a **proxy back buffer** of the size they asked for from `GetBuffer`. `GetDesc` / `GetDesc1` / `GetFullscreenDesc` /
+  `GetFullscreenState` report what they asked for (fullscreen, their size and refresh rate). `ResizeBuffers` resizes the proxy and keeps the
+  real buffers at the monitor's size; `ResizeTarget` does not move the window; `SetFullscreenState(FALSE)` ends it at the next `ResizeBuffers`.
+- At `Present` the SBS picture in the proxy is copied (MSAA resolved) and weaved into the real back buffer at the monitor's size. With weaving off
+  (Ctrl+Alt+W) it is stretched there with a linear filter instead.
+- Calls coming from `dxgi.dll` and `d3d11.dll` themselves always see the real swap chain.
+- If the swap chain was made before the hooks were in, nothing changes until the game calls `SetFullscreenState(TRUE)` or `ResizeBuffers`.
+
+Not covered: a game in a borderless window that renders below the monitor's resolution (its buffers are smaller than the window and DXGI
+stretches them) — that is not a fullscreen request, so it is weaved at its own resolution as before.
 
 ## Build
 
@@ -98,6 +124,20 @@ Gone Home (DX11, 64-bit) + TriDef 3D: TriDef's DXGI layer (`TriDefDXGI64.dll`) a
 confirmed with `QueryInterface(IDXGISwapChain)`). Result: weaver created →
 `first weaved frame: 3840x2160`, two `ResizeBuffers` calls passed, the game kept running (2026-09-23).
 Left 4 Dead was rechecked for regressions with the same build (the swap chain path still works).
+
+### 2026-11-13: DX11 with the upscale hooks
+
+American Fugitive (DX11, 64-bit, Unity 2018.4) + TriDef 3D on the Helios3D (4K panel, 200% scaling), build with the DX11 `upscale` hooks:
+
+- All 12 DXGI hooks in place 40 ms after the temporary swap chain (field 1 of TriDef's wrapper again); six of them already jumped into
+  `gameoverlayrenderer64.dll` (Steam overlay) and were chained.
+- The game's swap chain existed before the hooks. `first weaved frame: 3840x2160`, then three `ResizeTarget` / `SetFullscreenState(FALSE)` /
+  `ResizeBuffers` rounds (1920x1080, 3840x2160, 3840x2160) passed and the game kept running.
+- **The upscale path itself did not run**: the game applies its own display settings from its save profile and ended up in a borderless
+  window at 3840x2160, never asking for exclusive fullscreen. Still to be tried on a DX11 game that does.
+- Earlier launches the same evening: once the temporary swap chain took 8 s and its wrapper held no swap chain (hence the cache and the
+  probe), once the in-game probe came back empty (TriDef in the child process), and one launch crashed inside `TriDefD3D1164.dll` about
+  a second after the hooks went in, before any of them logged a call. Not seen again in the next launch.
 
 ## License
 

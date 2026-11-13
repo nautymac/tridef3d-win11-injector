@@ -290,10 +290,12 @@ from [`srweave\`](srweave/) in this repo (`srweave\build.ps1`; the launcher
 also accepts it at `srweave\bin\<arch>\`) and weaves TriDef's side-by-side
 output for a lenticular SR panel inside the game process, right before `Present` - no capture, no extra
 frame of latency, exclusive fullscreen works. Needs the SR / SpatialLabs
-runtime installed (the 32-bit runtime too for 32-bit games). A DirectX 9
-game running below the panel's resolution is weaved at the panel's resolution
+runtime installed (the 32-bit runtime too for 32-bit games). A game running
+fullscreen below the panel's resolution is weaved at the panel's resolution
 (`upscale`, on by default - see [`srweave\README.md`](srweave/README.md)), so
-an old game need not be run at 4K with a tiny interface. Hotkeys in
+an old game need not be run at 4K with a tiny interface. Confirmed for
+DirectX 9; the DirectX 11 version is built but not yet tried on a game that
+runs fullscreen below the panel's resolution. Hotkeys in
 the game: Ctrl+Alt+W weave on/off, Ctrl+Alt+S swap eyes, Ctrl+Alt+T
 red/blue test pattern, Ctrl+Alt+L lens. Log and `SRWeave.ini` sit next to
 the DLL. Confirmed on Left 4 Dead, Binary Domain (DX9) and Gone Home (DX11).

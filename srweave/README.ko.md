@@ -11,8 +11,8 @@
 
 | 파일 | 대상 | 후킹 지점 |
 |---|---|---|
-| `SRWeaveDX9.dll` (x86/x64) | DirectX 9 | `IDirect3DDevice9::Present` / `Reset`, `IDirect3DSwapChain9::Present` |
-| `SRWeaveDX11.dll` (x86/x64) | DirectX 11 | `IDXGISwapChain::Present` / `Present1` / `ResizeBuffers` |
+| `SRWeaveDX9.dll` (x86/x64) | DirectX 9 | `IDirect3DDevice9::Present` / `Reset`, `IDirect3DSwapChain9::Present`, `upscale`이면 `IDirect3D9::CreateDevice`도 |
+| `SRWeaveDX11.dll` (x86/x64) | DirectX 11 | `IDXGISwapChain::Present` / `Present1` / `ResizeBuffers`, `upscale`이면 `GetBuffer` / `GetDesc` / `GetDesc1` / `GetFullscreenDesc` / `SetFullscreenState` / `GetFullscreenState` / `ResizeTarget`와 `IDXGIFactory::CreateSwapChain` / `IDXGIFactory2::CreateSwapChainForHwnd`도 |
 
 산출물은 `bin\x64\`, `bin\x86\`. 게임이 32비트면 x86, 64비트면 x64 DLL을 쓴다.
 
@@ -38,10 +38,10 @@ DLL 옆의 `SRWeave.ini` (`[SRWeave]` 섹션), 로그는 같은 폴더의 `SRWea
 | `lens` | 1 | 위빙 중 렌티큘러 렌즈 켜기 |
 | `latency_frames` | 1 | `setLatencyInFrames` |
 | `hook_delay_ms` | 0 | 주입 모드에서 훅을 거는 시점을 늦춘다 |
-| `upscale` | 1 | DX9 전용. 패널보다 낮은 해상도로 도는 게임을 패널 해상도에서 위빙한다. 게임 아래에서 장치를 창 모드로 만들고(게임은 여전히 자기 해상도의 전체 화면으로 안다) 창을 모니터 전체의 테두리 없는 창으로 맞춘 뒤, 매 프레임을 모니터 크기의 추가 스왑체인에 위빙해 내보낸다. 끄면 4K 패널의 1440p 게임은 1440p로 위빙된 뒤 디스플레이가 늘려서 렌즈 패턴이 어긋난다. 게임이 이미 패널 해상도면 아무것도 하지 않는다. 이를 위해 로드 시 프로세스를 DPI 인식으로 만들며, 그래도 Windows가 게임 창을 DPI 가상화하면 프레임을 건드리지 않고 로그에 남긴다. `0` = 끔. |
-| `upscale_mouse` | auto | `upscale` 사용 시 무엇을 게임 해상도로 환산할지. `auto` = TriDef 3D가 있으면 아무것도 하지 않고(게임이 커서를 자기 해상도 안에 가두고 포인터는 그림 안에 그려지므로 커서가 이미 게임 좌표다. 한 번 더 환산하면 클릭이 어긋난다), 없으면 창 메시지와 커서 API를 환산한다. `0` 없음, `1` 메시지, `2` 커서 API, `3` 둘 다. TriDef 없는 경로는 시험하지 않았다. |
+| `upscale` | 1 | 패널보다 낮은 해상도의 전체 화면으로 도는 게임을 패널 해상도에서 위빙한다. 끄면 4K 패널의 1440p 게임은 1440p로 위빙된 뒤 디스플레이가 늘려서 렌즈 패턴이 어긋난다. 게임이 이미 패널 해상도면 아무것도 하지 않는다. **DX9:** 게임 아래에서 장치를 창 모드로 만들고(게임은 여전히 자기 해상도의 전체 화면으로 안다) 창을 모니터 전체의 테두리 없는 창으로 맞춘 뒤, 매 프레임을 모니터 크기의 추가 스왑체인에 위빙해 내보낸다. **DX11:** 게임의 스왑체인 자체를 모니터 크기 버퍼의 창 모드로 만들고, 게임은 `GetBuffer`로 받은 자기 해상도의 백버퍼에 그리며, `Present` 때 그것을 진짜 버퍼에 위빙한다([DX11 업스케일](#dx11-업스케일) 참고) — 빌드만 했고, 패널보다 낮은 해상도의 전체 화면 게임에서는 아직 시험하지 않았다. 이를 위해 로드 시 프로세스를 DPI 인식으로 만들며, 그래도 Windows가 게임 창을 DPI 가상화하면 프레임을 건드리지 않고 로그에 남긴다. `0` = 끔. |
+| `upscale_mouse` | auto | `upscale` 사용 시 무엇을 게임 해상도로 환산할지. `auto` = TriDef 3D가 있으면 아무것도 하지 않고(게임이 커서를 자기 해상도 안에 가두고 포인터는 그림 안에 그려지므로 커서가 이미 게임 좌표다. 한 번 더 환산하면 클릭이 어긋난다 — DX9에서 측정, DX11은 같다고 가정), 없으면 창 메시지와 커서 API를 환산한다. `0` 없음, `1` 메시지, `2` 커서 API, `3` 둘 다. TriDef 없는 경로는 시험하지 않았다. |
 | `upscale_dpi` | 1 | `upscale` 사용 시 프로세스가 DPI 인식이 아니면(오래된 게임 대부분) 로드할 때 DPI 인식으로 만든다. 그러지 않으면 Windows가 게임 창의 그림을 화면 배율만큼 늘려 위빙이 패널 픽셀에서 벗어난다. `0` = 그대로 둔다. 이때 DPI 가상화된 게임은 업스케일하지 않는다. |
-| `upscale_vsync` | 1 | `upscale` 사용 시 `1` = 수직 동기에 맞춰 출력, `0` = 즉시, `-1` = 게임 스왑체인 값 그대로. 아래에서 창 모드가 된 장치는 그대로 두면 초당 수백 프레임으로 돈다. |
+| `upscale_vsync` | 1 | `upscale` 사용 시 `1` = 수직 동기에 맞춰 출력, `0` = 즉시, `-1` = 게임 스왑체인 값 그대로. 아래에서 창 모드가 된 장치는 그대로 두면 초당 수백 프레임으로 돈다. DX11: 동기 간격 0인 `Present`는 1로 바꾸고 `ALLOW_TEARING`을 뺀다. |
 | `diag_input` | 0 | `upscale` 사용 시 게임이 마우스와 창 크기를 읽는 방식, 왼쪽 버튼을 누르는 동안의 프레임 밝기를 로그에 남긴다. |
 
 DX9 업스케일을 어떻게 만들었는지, 도중에 겪은 마우스·깜빡임·DPI 문제와 시험 결과:
@@ -67,6 +67,31 @@ TriDef는 `d3d9.dll` 내부의 디바이스 생성까지 후킹해서 **모든 �
 위빙 절차(DX9): 백버퍼 → `StretchRect` → SBS 텍스처, `setInputViewTexture(tex, 폭/2, 높이, 포맷)`,
 상태 블록 캡처 → RT=백버퍼, 깊이 없음, Z 끔 → `BeginScene`/`weave()`/`EndScene` → 상태 복원 → 원래 `Present`.
 `Reset` 전후로 `invalidateDeviceObjects`/`restoreDeviceObjects`.
+
+**DXGI 함수 찾기(DX11).** 순서대로: (1) `%TEMP%\SRWeaveDX11-dxgi-<arch>.txt`에 캐시한 `dxgi.dll` 안 오프셋(`dxgi.dll`의
+타임스탬프·크기로 구분). 첫 게임 뒤로는 아무것도 만들 필요가 없다. (2) 임시 디바이스 + 스왑체인. TriDef 래퍼의 멤버에 진짜 스왑체인이
+있다(위와 같음, 결과는 캐시에 쓴다). (3) 마지막 수단으로 `rundll32 SRWeaveDX11.dll,ProbeDxgi` — 별도 프로세스에서 스왑체인을 만들어
+그 메서드가 `dxgi.dll` 안 어디 있는지 적는다(TriDef가 이 자식 프로세스까지 따라 들어가면 아무것도 못 찾는다). Steam 오버레이가
+`Present`/`Present1`/`ResizeBuffers`/`SetFullscreenState`/`CreateSwapChain`/`CreateSwapChainForHwnd`를 먼저 패치해 두는데, MinHook이 그 위에
+이어 걸고, 로그에 원래 어디로 점프하던 함수인지 남긴다.
+
+## DX11 업스케일
+
+DXGI에는 DX9 같은 추가 스왑체인이 없고, flip 모델 창에는 스왑체인이 하나만 붙으므로, 게임의 스왑체인 자체를 게임 아래에서
+바꾼다(TriDef 래퍼 아래, 진짜 `dxgi.dll` 함수의 훅):
+
+- 모니터보다 낮은 해상도의 독점 전체 화면을 요청하는 `CreateSwapChain` / `CreateSwapChainForHwnd`, 또는 그런 스왑체인의
+  `SetFullscreenState(TRUE)`는 **모니터 크기(실제 픽셀) 버퍼의 창 모드 스왑체인**이 된다. 창은 DX9처럼 모니터 전체의 테두리 없는 창으로 맞춘다.
+- 게임과 TriDef는 `GetBuffer`에서 자기가 요청한 크기의 **대리(proxy) 백버퍼**를 받는다. `GetDesc` / `GetDesc1` / `GetFullscreenDesc` /
+  `GetFullscreenState`는 요청한 대로(전체 화면, 요청 크기·주사율) 답한다. `ResizeBuffers`는 대리 버퍼 크기를 바꾸고 진짜 버퍼는 모니터
+  크기로 둔다. `ResizeTarget`은 창을 옮기지 않는다. `SetFullscreenState(FALSE)` 뒤 다음 `ResizeBuffers`에서 끝난다.
+- `Present` 때 대리 버퍼의 SBS 그림을 복사(MSAA 해제)해 모니터 크기의 진짜 백버퍼에 위빙한다. 위빙을 끄면(Ctrl+Alt+W) 선형 필터로
+  늘려 넣는다.
+- `dxgi.dll`, `d3d11.dll` 자신이 부르는 호출은 언제나 진짜 스왑체인을 본다.
+- 훅이 걸리기 전에 스왑체인이 만들어졌으면 게임이 `SetFullscreenState(TRUE)`나 `ResizeBuffers`를 부를 때까지 바뀌지 않는다.
+
+다루지 않는 것: 테두리 없는 창에서 모니터보다 낮은 해상도로 그리는 게임(버퍼가 창보다 작아 DXGI가 늘린다) — 전체 화면 요청이 아니므로
+예전처럼 게임 해상도로 위빙된다.
 
 ## 빌드
 
@@ -98,6 +123,20 @@ Gone Home (DX11, 64비트) + TriDef 3D: TriDef의 DXGI 계층(`TriDefDXGI64.dll`
 `QueryInterface(IDXGISwapChain)`으로 확인)로 `Present`/`Present1`/`ResizeBuffers`를 후킹. 결과: 위버 생성 →
 `first weaved frame: 3840x2160`, `ResizeBuffers` 두 번 통과, 게임 생존 (2026-09-23).
 Left 4 Dead는 같은 빌드로 회귀 확인(스왑체인 경로 그대로 동작).
+
+### 2026-11-13: DX11 업스케일 훅
+
+American Fugitive (DX11, 64비트, Unity 2018.4) + TriDef 3D, Helios3D(4K 패널, 배율 200%), DX11 `upscale` 훅을 넣은 빌드:
+
+- 임시 스왑체인(이번에도 TriDef 래퍼의 1번 필드) 뒤 40 ms 만에 DXGI 훅 12개가 모두 걸렸다. 그중 6개는 이미
+  `gameoverlayrenderer64.dll`(Steam 오버레이)로 점프하던 함수였고 그 위에 이어 걸렸다.
+- 게임 스왑체인은 훅보다 먼저 만들어져 있었다. `first weaved frame: 3840x2160`, 이어서 `ResizeTarget` / `SetFullscreenState(FALSE)` /
+  `ResizeBuffers` 세 번(1920x1080, 3840x2160, 3840x2160)을 지나 게임이 계속 돌았다.
+- **업스케일 경로 자체는 돌지 않았다**: 이 게임은 저장 프로필의 화면 설정을 스스로 적용해 3840x2160 테두리 없는 창이 되었고, 독점
+  전체 화면을 요청하지 않았다. 그런 DX11 게임에서 아직 시험해야 한다.
+- 같은 날 저녁 앞선 실행들: 한 번은 임시 스왑체인이 8초 걸리고 그 래퍼에 스왑체인이 없었고(그래서 캐시와 프로브를 넣었다), 한 번은
+  게임 안에서 돌린 프로브가 빈손으로 돌아왔고(자식 프로세스에도 TriDef), 한 번은 훅이 걸리고 1초쯤 뒤 아무 훅도 호출을 남기기 전에
+  `TriDefD3D1164.dll` 안에서 게임이 죽었다. 다음 실행에서는 다시 나오지 않았다.
 
 ## 라이선스
 
