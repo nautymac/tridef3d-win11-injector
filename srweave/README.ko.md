@@ -44,6 +44,9 @@ DLL 옆의 `SRWeave.ini` (`[SRWeave]` 섹션), 로그는 같은 폴더의 `SRWea
 | `upscale_vsync` | 1 | `upscale` 사용 시 `1` = 수직 동기에 맞춰 출력, `0` = 즉시, `-1` = 게임 스왑체인 값 그대로. 아래에서 창 모드가 된 장치는 그대로 두면 초당 수백 프레임으로 돈다. |
 | `diag_input` | 0 | `upscale` 사용 시 게임이 마우스와 창 크기를 읽는 방식, 왼쪽 버튼을 누르는 동안의 프레임 밝기를 로그에 남긴다. |
 
+DX9 업스케일을 어떻게 만들었는지, 도중에 겪은 마우스·깜빡임·DPI 문제와 시험 결과:
+[docs/dx9-upscale-devlog.ko.md](docs/dx9-upscale-devlog.ko.md).
+
 단축키(게임 창 포커스): Ctrl+Alt+W 위빙, Ctrl+Alt+S 좌우 바꾸기, Ctrl+Alt+T 테스트 패턴, Ctrl+Alt+L 렌즈.
 
 ## TriDef 밑에 들어가는 방법 (핵심)

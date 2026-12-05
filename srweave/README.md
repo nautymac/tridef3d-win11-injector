@@ -44,6 +44,9 @@ When the game loads it, it passes calls on to the original in System32 and insta
 | `upscale_vsync` | 1 | With `upscale`: `1` present on the vertical blank, `0` at once, `-1` whatever the game's swap chain has. The windowed device underneath otherwise runs unthrottled (hundreds of fps). |
 | `diag_input` | 0 | With `upscale`: log how the game reads the mouse and its window size, and the frame brightness while the left button is held. |
 
+How the DX9 upscale was built, the mouse / flicker / DPI problems on the way and the test results:
+[docs/dx9-upscale-devlog.md](docs/dx9-upscale-devlog.md).
+
 Hotkeys (game window focused): Ctrl+Alt+W weaving, Ctrl+Alt+S swap left/right, Ctrl+Alt+T test pattern, Ctrl+Alt+L lens.
 
 ## How it gets underneath TriDef (the key part)
